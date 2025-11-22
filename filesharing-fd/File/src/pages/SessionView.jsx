@@ -61,24 +61,25 @@ const SessionView = () => {
   const handleDownload = async (sessionFile) => {
     try {
       const token = localStorage.getItem('authToken');
-      const fileId = sessionFile.fileId || sessionFile.fileItem?.id;
       const fileName = sessionFile.fileName || sessionFile.fileItem?.name;
-      if (!fileId) {
+      
+      if (!sessionFile.id) {
         toast.error('File ID not found');
         return;
       }
       
-      // Track download in session
-      try {
-        await passhareApi.downloadSessionFile(sessionId, sessionFile.id);
-      } catch (error) {
-        console.warn('Failed to track download:', error);
-        // Continue with download even if tracking fails
+      // Use passhare download endpoint - this allows any session participant to download
+      const url = `/api/passhare/sessions/${sessionId}/files/${sessionFile.id}/download`;
+      const res = await fetch(url, { 
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` } 
+      });
+      
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Download failed');
       }
       
-      const url = filesApi.downloadUrl(fileId);
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) throw new Error('Download failed');
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -93,7 +94,8 @@ const SessionView = () => {
       // Refresh to update download count
       loadSessionData();
     } catch (error) {
-      toast.error('File not available for download');
+      console.error('Download error:', error);
+      toast.error(error.message || 'File not available for download');
     }
   };
 

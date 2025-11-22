@@ -1,12 +1,19 @@
 package com.file.system.springboot.controller;
 
+import com.file.system.springboot.model.FileItem;
 import com.file.system.springboot.model.PasshareSession;
 import com.file.system.springboot.model.PasshareSessionFile;
 import com.file.system.springboot.model.PasshareSessionParticipant;
 import com.file.system.springboot.service.PasshareSessionService;
+import com.file.system.springboot.service.StorageService;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,9 +24,11 @@ import java.util.Optional;
 @CrossOrigin(origins = "*")
 public class PasshareController {
     private final PasshareSessionService sessionService;
+    private final StorageService storageService;
 
-    public PasshareController(PasshareSessionService sessionService) {
+    public PasshareController(PasshareSessionService sessionService, StorageService storageService) {
         this.sessionService = sessionService;
+        this.storageService = storageService;
     }
 
     @PostMapping("/sessions")
@@ -187,30 +196,32 @@ public class PasshareController {
         }
     }
 
-    @PostMapping("/sessions/{sessionId}/files/{sessionFileId}/download")
-    public ResponseEntity<?> downloadSessionFile(
+    @GetMapping("/sessions/{sessionId}/files/{sessionFileId}/download")
+    public ResponseEntity<Resource> downloadSessionFile(
             @RequestAttribute("userId") Long userId,
             @PathVariable Long sessionId,
-            @PathVariable Long sessionFileId) {
+            @PathVariable Long sessionFileId) throws IOException {
         try {
             PasshareSessionFile sessionFile = sessionService.getSessionFile(sessionId, sessionFileId, userId);
+            FileItem fileItem = sessionFile.getFileItem();
+            
             // Increment download count
             sessionService.incrementSessionFileDownloadCount(sessionId, sessionFileId, userId);
             
-            // Return file info for frontend to download
-            Map<String, Object> response = new HashMap<>();
-            response.put("fileId", sessionFile.getFileItem().getId());
-            response.put("fileName", sessionFile.getFileItem().getName());
-            return ResponseEntity.ok(response);
+            // Load and serve the file directly - no ownership check needed for session participants
+            byte[] content = storageService.load(fileItem.getStorageKey());
+            ByteArrayResource resource = new ByteArrayResource(content);
+            
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileItem.getName() + "\"")
+                    .contentType(MediaType.parseMediaType(fileItem.getMimeType()))
+                    .contentLength(content.length)
+                    .body(resource);
         } catch (IllegalArgumentException e) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("error", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
+            return ResponseEntity.badRequest().build();
         } catch (Exception e) {
             e.printStackTrace();
-            Map<String, Object> error = new HashMap<>();
-            error.put("error", e.getMessage() != null ? e.getMessage() : "Failed to download file");
-            return ResponseEntity.status(500).body(error);
+            return ResponseEntity.status(500).build();
         }
     }
 

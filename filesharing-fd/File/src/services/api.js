@@ -228,15 +228,7 @@ export const passhareApi = {
     }
     return res.json();
   },
-  async downloadSessionFile(sessionId, sessionFileId) {
-    const res = await fetch(`${BASE}/api/passhare/sessions/${sessionId}/files/${sessionFileId}/download`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${getToken()}` }
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || 'Failed to track download');
-    }
-    return res.json();
+  downloadSessionFileUrl(sessionId, sessionFileId) {
+    return `${BASE}/api/passhare/sessions/${sessionId}/files/${sessionFileId}/download`;
   }
 };
